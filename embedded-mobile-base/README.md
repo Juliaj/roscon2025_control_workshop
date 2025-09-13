@@ -63,3 +63,8 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 <img src="../docs/wb3_teleop.gif">
 
 8. The ESP32's RGB LED will now change colours according to the latest driving command.
+
+
+## FAQ
+what is `udev` ?
+- udev is a Linux device manager that dynamically creates and manages device nodes in /dev/. It handles hardware detection, loads drivers, and sets device permissions. The restart command reloads udev rules and refreshes device recognition, useful when adding new hardware or updating device configurations.

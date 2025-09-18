@@ -51,7 +51,7 @@ ros2 launch wbot_bringup wbot.launch.xml
 
 3. Open a new terminal, `rc`, let's open `rqt_graph` & inspect the results. Close `rqt_graph` but keep the terminal open.
 
-4. Make sure `rviz` is visible, let's teleop this bot: 
+4. Make sure `rviz` is visible, let's teleop this bot:
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 ```
@@ -71,7 +71,7 @@ ros2 control list_hardware_interfaces
 1. Take your ESP32 and plug a data-capable USB-C cable into the port labeled "COM" (see on the back).
 2. Verify that the device shows up on your laptop. Open a new terminal and run `ls /dev/ttyACM*` or `ls /dev/ttyUSB*`. We have an alias in the container expecting `/dev/ttyACM0` but we can override it.
 3. Go to the container now, `rc`, and `z` should start up the zenoh daemon with serial device support.
-In case you have a different device path than `/dev/ttyACM0`, override it by running 
+In case you have a different device path than `/dev/ttyACM0`, override it by running
 ```bash
 echo "alias z='ZENOH_CONFIG_OVERRIDE=\"listen/endpoints=[\\\"tcp/[::]:7447\\\",\\\"serial//dev/YOUR_DEVICE_PATH#baudrate=460800\\\"]\" ros2 run rmw_zenoh_cpp rmw_zenohd'" >> /root/.bashrc
 ```
@@ -79,7 +79,7 @@ Now you can `source ~/.bashrc` and `z` should work fine. Since we won't take the
 4. Let's inspect what we have running at the moment.
 ```bash
 ros2 topic list
-ros2 topic echo /picoros/joint_states
+ros2 topic echo /picoros/joint_states --once
 ros2 topic hz /picoros/joint_states
 ros2 topic pub /picoros/joint_commands sensor_msgs/msg/JointState  '{name: ["wbot_wheel_left_joint", "wbot_wheel_right_joint", "dummy"], velocity: [1.0, 0.0, 0.0]}'
 ```
@@ -87,7 +87,7 @@ ros2 topic pub /picoros/joint_commands sensor_msgs/msg/JointState  '{name: ["wbo
 ## Task 3: Hardware & Introspection
 
 1. New terminal, `rc`, `z`
-2. New terminal, `rc`, 
+2. New terminal, `rc`,
 ```bash
 ros2 launch wbot_bringup wbot.launch.xml mock_hardware:=false
 ```
@@ -107,7 +107,7 @@ ros2 control list_hardware_components -v
 ros2 control list_hardware_interfaces
 ```
 
-4. Let's drive it! 
+4. Let's drive it!
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 ```
@@ -122,15 +122,15 @@ At this stage, you are using a robot implementation running on the embedded boar
 [Let's review a PR implementing a limiter](https://github.com/ros-controls/topic_based_hardware_interfaces/pull/30)!
 Good thing we already have this locally, let's test it!
 
-1. New terminal, `rc`, 
+1. New terminal, `rc`,
 ```bash
 ros2 launch wbot_bringup wbot.launch.xml mock_hardware:=false enable_command_limiting:=true
 ```
-2. Let's take a look at the ros2_control tag to remind ourselves of the configuration: `rc`, 
+2. Let's take a look at the ros2_control tag to remind ourselves of the configuration: `rc`,
 ```bash
 cat src/wbot_description/urdf/wbot.ros2_control.xacro
 ```
-3. Let's observe what happens when we drive the bot forward and backward now! New terminal, `rc`, 
+3. Let's observe what happens when we drive the bot forward and backward now! New terminal, `rc`,
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 ```
@@ -149,17 +149,17 @@ The code from the previous PR still applies.
 [Let's review a PR implementing a limiter](https://github.com/ros-controls/topic_based_hardware_interfaces/pull/31)!
 We'll reuse the limiting code for this task.
 
-1. New terminal, `rc`, 
+1. New terminal, `rc`,
 ```bash
 ros2 launch wbot_bringup wbot.launch.xml mock_hardware:=false enable_command_limiting:=true
 ```
-2. New terminal, `rc`, 
+2. New terminal, `rc`,
 ```bash
 ros2 topic echo /controller_manager/introspection_data/full
 ```
 Look for `wbot_base_control.nonlimited` and `wbot_base_control.limited` and observe how they change as you drive around.
 
-3. New terminal, `rc`, 
+3. New terminal, `rc`,
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 ```
@@ -185,7 +185,7 @@ This allows me to switch between simulating the diff drive base with mock or rea
 ```bash
 ros2 launch wbot_bringup wbot_manipulator.launch.xml mock_hardware:=false
 ```
-2. List the hardware components information: new terminal, `rc`, 
+2. List the hardware components information: new terminal, `rc`,
 ```bash
 ros2 control list_hardware_components
 ```
@@ -298,3 +298,191 @@ These projects were developed as demonstrations for working with Zenoh Pico on t
 #### [Joint State Publisher](jointstate_publisher/README.md)
 
 #### [Embedded Mobile Base](embedded_mobile_base/README.md)
+
+## Learning
+
+The ESP32-S3 + wheels are treated as a single hardware component by ros2_control.
+
+Data flow for embedded mobile base:
+
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Host System   │    │  ESP32-S3 +     │    │   Physical      │
+│                 │    │  Wheels         │    │   Hardware      │
+│                 │    │                 │    │                 │
+│ DiffDriveCtrlr  │───►│ JointStateTopic │───►│ Motor Drivers   │
+│                 │    │ System          │    │ + Wheels        │
+│                 │    │                 │    │                 │
+│ /cmd_vel        │    │ /joint_commands │    │ PWM + Direction │
+│ (Twist)         │    │ (JointState)    │    │ Signals         │
+│                 │    │                 │    │                 │
+│                 │◄───│ /joint_states   │◄───│ Encoder         │
+│                 │    │ (JointState)    │    │ Feedback        │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+```
+Can this architecture be extended to Manipulator use case ?
+
+Perhaps, Same Architecture, Different Hardware
+
+```
+<!-- Manipulator ros2_control configuration -->
+<hardware>
+  <plugin>joint_state_topic_hardware_interface/JointStateTopicSystem</plugin>
+  <param name="joint_commands_topic">/manipulator_commands</param>
+  <param name="joint_states_topic">/manipulator_states</param>
+</hardware>
+
+<joint name="wbot_arm_joint_1">
+  <command_interface name="position"/>
+  <state_interface name="position"/>
+  <state_interface name="velocity"/>
+</joint>
+<!-- ... 5 more joints + gripper ... -->
+```
+Data flow:
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Host System   │    │  ESP32-S3       │    │   Physical      │
+│                 │    │  Manipulator    │    │   Hardware      │
+│                 │    │                 │    │                 │
+│ JointTrajCtrlr  │───►│ JointStateTopic │───►│ Servo Motors    │
+│                 │    │ System          │    │ + Gripper       │
+│                 │    │                 │    │                 │
+│ /joint_traj     │    │ /manip_commands │    │ PWM + Position  │
+│ (Trajectory)    │    │ (JointState)    │    │ Control         │
+│                 │    │                 │    │                 │
+│                 │◄───│ /manip_states   │◄───│ Encoder         │
+│                 │    │ (JointState)    │    │ Feedback        │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+```
+
+## Robotic Application Using ESP32
+
+### 1. Educational/Hobby Robots
+- ESP32 Robot Car Kits: Various manufacturers make differential drive robots, e.g. Waveshare ESP32 Robot.
+- TurtleBot-style clones: ESP32-S3 versions of popular educational platforms
+
+### 2. Industrial/Professional Applications
+
+**Autonomous Cleaning Robots:**
+- Small-scale vacuum robots using ESP32 for motor control
+- Floor cleaning robots in warehouses and offices
+
+**Agricultural Robots:**
+- Greenhouse monitoring robots: Sensor data collection and plant monitoring
+- Small autonomous sprayers: Precision agriculture applications
+- Crop monitoring drones: Ground-based rovers for field analysis
+
+**Security/Patrol Robots:**
+- Building security robots: Indoor patrol with camera streaming
+- Remote monitoring platforms: ESP32-S3 + camera for surveillance
+
+### **3. Research Platforms**
+
+**University Projects:**
+- Multi-robot swarms: ESP32 enables low-cost swarm robotics research
+- Bio-inspired robots: Insect-like robots using ESP32-S3 for locomotion control
+
+
+## Why use ESP32-S3 for Real Robots:
+
+### **Technical Advantages:**
+- Dual-core processing: Real-time control + WiFi communication
+- Rich peripherals: PWM, I2C, SPI, ADC for comprehensive sensor integration
+- Low power: Battery-powered robots with extended operation
+- Cost-effective: $5-15 per unit vs $50-200 for Raspberry Pi solutions
+- Real-time capabilities: Deterministic motor control without OS overhead
+
+### **Integration Benefits:**
+- OTA updates(?): Remote firmware updates for deployed robots
+
+
+## Why use 250Hz for Mobile Robots ?
+
+Based on ChatGPT:
+
+### Mechanical System Response
+
+Wheel Dynamics:
+```cpp
+// Typical wheel response characteristics
+Wheel inertia: ~0.01-0.1 kg⋅m²
+Motor time constant: ~10-50ms
+Mechanical bandwidth: ~20-100Hz
+
+// 250Hz provides 2-5x oversampling
+// Ensures smooth acceleration/deceleration
+```
+
+Differential Drive Physics:
+- Wheel slip compensation: High frequency needed to detect and correct
+- Odometry accuracy: More frequent updates = better position tracking
+- Dynamic balance: Quick response to disturbances
+
+### Control Theory Requirements
+
+Nyquist Sampling Theorem:
+```
+Control bandwidth needed: ~10-50Hz
+Sampling rate: 250Hz = 5-25x oversampling
+Result: Excellent control performance
+```
+
+PID Control Benefits: high frequency reduces noise in velocity calculations for derivative term accuracy. Prevents windup with frequent updates for integral term stability. Quick reaction to command changes for proportional response.
+
+### Real-World Use Case
+
+**Obstacle Avoidance:**
+```cpp
+// At 250Hz with 1m/s speed:
+Distance per update = 1m/s ÷ 250Hz = 4mm
+// Can detect and react to obstacles within 4mm
+// Critical for safety in cluttered environments
+```
+
+### ESP32-S3 Capabilities
+
+**Processing Power:**
+```cpp
+// ESP32-S3 at 250Hz
+Available time per cycle = 1000ms ÷ 250Hz = 4ms
+- Communication: ~1ms
+- Control calculations: ~0.5ms
+- Sensor reading: ~0.5ms
+- Safety checks: ~0.5ms
+- Remaining buffer: ~1.5ms
+```
+
+### Comparison with Other Frequencies
+
+| **Frequency** | **Update Time** | **Use Case** | **Pros** | **Cons** |
+|---------------|-----------------|--------------|----------|----------|
+| **50Hz** | 20ms | Basic control | Low CPU usage | Jerky motion |
+| **100Hz** | 10ms | Standard control | Good balance | Some jerkiness |
+| **250Hz** | 4ms | **Smooth control** | **Very smooth** | **Higher CPU** |
+| **500Hz** | 2ms | High-performance | Extremely smooth | CPU intensive |
+| **1000Hz** | 1ms | Servo control | Maximum smoothness | Overkill for wheels |
+
+### Industry Examples
+
+- **iRobot Roomba**: ~100-200Hz
+- **Clearpath robots**: ~50-250Hz
+- **KUKA mobile platforms**: ~100-500Hz
+- **Research platforms**: Often 250-1000Hz
+
+## Zenoh-Pico
+
+**Zenoh-pico** is a lightweight implementation of the Zenoh protocol designed for resource-constrained embedded systems. It provides a minimal-footprint Zenoh client for microcontrollers (ESP32, Arduino, etc.). It enables real-time data communication between embedded devices and larger systems
+
+**Architecture:**
+
+In our example:
+```
+ESP32 (zenoh-pico) ←→ Serial ←→ Host (zenoh router) ←→ ROS2
+```
+
+Git https://github.com/eclipse-zenoh/zenoh-pico
+
+## Reference
+
+linorobot2_hardware with esp32 and pico support https://github.com/hippo5329/linorobot2_hardware
